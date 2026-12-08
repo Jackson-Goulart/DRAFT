@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MTG Draft Companion - Gerenciador de Torneios</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome para ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter & Cinzel (para títulos épicos estilo MTG) -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mtg: ['Cinzel', 'serif'],
+                    },
+                    colors: {
+                        mtg: {
+                            bg: '#0b0d13',
+                            card: '#141824',
+                            cardHover: '#1c2233',
+                            border: '#272f45',
+                            gold: '#e2b04a',
+                            goldHover: '#f0c465',
+                            amber: '#d97706',
+                            text: '#f1f5f9',
+                            muted: '#94a3b8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ajustes personalizados e prevenção de scroll horizontal */
+        html, body {
+            background-color: #0b0d13;
+            color: #f1f5f9;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        /* Permitir seleção apenas em inputs e áreas de texto */
+        input, textarea {
+            user-select: text;
+        }
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0d13;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #272f45;
+            border-radius: 9999px;
+        }
+        /* Animação suave de entrada */
+        .fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Efeito de brilho dourado sutil */
+        .mtg-glow {
+            box-shadow: 0 0 20px rgba(226, 176, 74, 0.12);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24">
+
+    <!-- Cabeçalho Superior -->
+    <header class="sticky top-0 z-30 bg-mtg-card/95 backdrop-blur-md border-b border-mtg-border px-4 py-3 flex items-center justify-between shadow-lg">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-yellow-700 flex items-center justify-center text-slate-950 shadow-md">
+                <i class="fa-solid fa-hat-wizard text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-mtg font-bold text-base sm:text-lg tracking-wider text-mtg-gold leading-tight">MTG DRAFT</h1>
+                <p id="header-subtitle" class="text-[11px] text-mtg-muted font-medium">Aguardando jogadores...</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="openShareModal()" title="Exportar Resultados" class="p-2.5 rounded-xl bg-mtg-bg border border-mtg-border text-mtg-gold hover:bg-mtg-cardHover active:scale-95 transition">
+                <i class="fa-solid fa-share-nodes text-sm"></i>
+            </button>
+            <button onclick="confirmResetTournament()" title="Novo Torneio / Resetar" class="p-2.5 rounded-xl bg-mtg-bg border border-mtg-border text-rose-400 hover:bg-rose-950/30 active:scale-95 transition">
+                <i class="fa-solid fa-rotate-right text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast de Notificação (Substitui alert) -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 w-full max-w-2xl mx-auto p-4">
+
+        <!-- ABA 1: JOGADORES E CONFIGURAÇÃO -->
+        <section id="tab-players" class="space-y-4 fade-in">
+            <!-- Card de Configuração do Formato -->
+            <div class="bg-mtg-card border border-mtg-border rounded-2xl p-4 shadow-md">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-mtg-gold mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-scroll"></i> Formato do Chaveamento
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button id="btn-format-rr" onclick="setTournamentFormat('round-robin')" class="p-3.5 rounded-xl border text-left transition flex flex-col justify-between">
+                        <div class="flex items-center justify-between w-full mb-1">
+                            <span class="font-bold text-sm text-white">Todos contra Todos</span>
+                            <i class="fa-solid fa-circle-check text-mtg-gold format-check"></i>
+                        </div>
+                        <span class="text-xs text-mtg-muted">Round-Robin: Gera todas as rodadas de uma vez. Ideal para 4 a 8 jogadores.</span>
+                    </button>
+                    <button id="btn-format-swiss" onclick="setTournamentFormat('swiss')" class="p-3.5 rounded-xl border text-left transition flex flex-col justify-between">
+                        <div class="flex items-center justify-between w-full mb-1">
+                            <span class="font-bold text-sm text-white">Torneio Suíço</span>
+                            <i class="fa-solid fa-circle-check text-mtg-gold format-check hidden"></i>
+                        </div>
+                        <span class="text-xs text-mtg-muted">Pareamento por pontuação rodada a rodada (sem repetir oponentes).</span>
+                    </button>
+                </div>
+
+                <!-- Seletor de rodadas (apenas para Suíço) -->
+                <div id="swiss-rounds-config" class="hidden mt-3 pt-3 border-t border-mtg-border flex items-center justify-between">
+                    <span class="text-xs text-mtg-muted font-medium">Número de Rodadas (Suíço):</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="changeSwissRounds(-1)" class="w-8 h-8 rounded-lg bg-mtg-bg border border-mtg-border flex items-center justify-center font-bold active:scale-95">-</button>
+                        <span id="swiss-rounds-display" class="w-8 text-center font-bold text-mtg-gold">3</span>
+                        <button onclick="changeSwissRounds(1)" class="w-8 h-8 rounded-lg bg-mtg-bg border border-mtg-border flex items-center justify-center font-bold active:scale-95">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card de Cadastro de Jogadores -->
+            <div class="bg-mtg-card border border-mtg-border rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-mtg-gold flex items-center gap-2">
+                        <i class="fa-solid fa-users"></i> Jogadores (<span id="player-count">0</span>)
+                    </h2>
+                    <span id="tournament-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                        Inscrições Abertas
+                    </span>
+                </div>
+
+                <!-- Formulário de Adição -->
+                <form id="add-player-form" onsubmit="handleAddPlayer(event)" class="flex gap-2 mb-4">
+                    <input type="text" id="player-name-input" placeholder="Nome do Planeswalker..." maxlength="24"
+                        class="flex-1 bg-mtg-bg border border-mtg-border rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-mtg-gold transition">
+                    <button type="submit" id="btn-add-player" class="px-4 py-3 rounded-xl bg-mtg-gold hover:bg-mtg-goldHover text-slate-950 font-bold text-sm flex items-center gap-1.5 active:scale-95 transition shrink-0">
+                        <i class="fa-solid fa-plus"></i> Adicionar
+                    </button>
+                </form>
+
+                <!-- Lista de Jogadores -->
+                <div id="players-list" class="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
+                    <!-- Renderizado via JS -->
+                </div>
+
+                <!-- Aviso de número ímpar -->
+                <div id="odd-players-notice" class="hidden mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
+                    <i class="fa-solid fa-circle-info mt-0.5"></i>
+                    <span>Número ímpar de jogadores: um jogador receberá <strong>BYE</strong> (vitória automática de 2-0 / 3 pts) a cada rodada.</span>
+                </div>
+            </div>
+
+            <!-- Botão Iniciar Torneio -->
+            <div id="start-tournament-container">
+                <button onclick="startTournament()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-mtg-gold to-yellow-600 text-slate-950 font-mtg font-extrabold text-base tracking-wider shadow-lg mtg-glow active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-swords"></i> GERAR CHAVEAMENTO E INICIAR
+                </button>
+            </div>
+        </section>
+
+        <!-- ABA 2: RODADAS / JOGOS -->
+        <section id="tab-matches" class="hidden space-y-4 fade-in">
+            <!-- Seletor de Rodadas -->
+            <div class="bg-mtg-card border border-mtg-border rounded-2xl p-3 flex items-center justify-between gap-2">
+                <button onclick="prevRound()" id="btn-prev-round" class="p-3 rounded-xl bg-mtg-bg border border-mtg-border text-white disabled:opacity-30 active:scale-95 transition">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <div class="text-center">
+                    <h2 id="current-round-title" class="font-mtg font-bold text-base text-mtg-gold">Rodada 1</h2>
+                    <p id="current-round-status" class="text-xs text-mtg-muted">0 de 0 partidas concluídas</p>
+                </div>
+                <button onclick="nextRound()" id="btn-next-round" class="p-3 rounded-xl bg-mtg-bg border border-mtg-border text-white disabled:opacity-30 active:scale-95 transition">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+
+            <!-- Pílulas de acesso rápido às rodadas -->
+            <div id="rounds-pills" class="flex gap-2 overflow-x-auto pb-1"></div>
+
+            <!-- Lista de Partidas da Rodada Atual -->
+            <div id="matches-container" class="space-y-3"></div>
+
+            <!-- Botão para gerar próxima rodada (Torneio Suíço) -->
+            <div id="swiss-next-round-container" class="hidden pt-2">
+                <button onclick="generateNextSwissRound()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-bold text-sm tracking-wide shadow-lg active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-forward-step"></i> GERAR PRÓXIMA RODADA (SUÍÇO)
+                </button>
+            </div>
+        </section>
+
+        <!-- ABA 3: CLASSIFICAÇÃO (STANDINGS) -->
+        <section id="tab-standings" class="hidden space-y-4 fade-in">
+            <div class="bg-mtg-card border border-mtg-border rounded-2xl overflow-hidden shadow-md">
+                <div class="p-4 border-b border-mtg-border flex items-center justify-between">
+                    <div>
+                        <h2 class="font-mtg font-bold text-base text-mtg-gold flex items-center gap-2">
+                            <i class="fa-solid fa-trophy"></i> Classificação Geral
+                        </h2>
+                        <p class="text-[11px] text-mtg-muted mt-0.5">Critérios: Pontos (3/1/0) &gt; OMW% &gt; GW%</p>
+                    </div>
+                    <button onclick="openShareModal()" class="px-3 py-1.5 rounded-xl bg-mtg-gold/15 border border-mtg-gold/30 text-mtg-gold text-xs font-bold flex items-center gap-1.5 active:scale-95">
+                        <i class="fa-brands fa-whatsapp"></i> Copiar
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-mtg-bg/80 text-[11px] uppercase tracking-wider text-mtg-muted border-b border-mtg-border">
+                                <th class="py-3 px-3 text-center w-10">#</th>
+                                <th class="py-3 px-2">Jogador</th>
+                                <th class="py-3 px-2 text-center">Pts</th>
+                                <th class="py-3 px-2 text-center">W-L-D</th>
+                                <th class="py-3 px-2 text-center" title="Opponent Match Win %">OMW%</th>
+                                <th class="py-3 px-3 text-center" title="Game Win %">GW%</th>
+                            </tr>
+                        </thead>
+                        <tbody id="standings-tbody" class="divide-y divide-mtg-border/60 text-sm">
+                            <!-- Renderizado via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Legenda dos critérios -->
+            <div class="bg-mtg-card/60 border border-mtg-border rounded-2xl p-3.5 text-xs text-mtg-muted space-y-1">
+                <p><strong class="text-slate-300">Pts:</strong> Vitória = 3 pts | Empate = 1 pt | Derrota = 0 pts</p>
+                <p><strong class="text-slate-300">OMW%:</strong> Porcentagem média de vitórias dos oponentes enfrentados (mín. 33%).</p>
+                <p><strong class="text-slate-300">GW%:</strong> Porcentagem de games individuais vencidos (ex: 2-1 = 66.7%).</p>
+            </div>
+        </section>
+
+        <!-- ABA 4: CONTADOR DE VIDA AVULSO -->
+        <section id="tab-lifecounter" class="hidden fade-in">
+            <div class="bg-mtg-card border border-mtg-border rounded-2xl p-3 shadow-lg">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-mtg-gold flex items-center gap-1.5">
+                        <i class="fa-solid fa-heart-pulse"></i> Marcador de Vida Avulso
+                    </span>
+                    <button onclick="resetStandaloneLife()" class="px-3 py-1.5 rounded-xl bg-mtg-bg border border-mtg-border text-xs font-semibold text-slate-300 hover:text-white active:scale-95 transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate-left"></i> Resetar (20)
+                    </button>
+                </div>
+
+                <!-- Jogador 2 (Topo - rotacionado 180deg opcional) -->
+                <div id="standalone-p2-card" class="relative rounded-2xl bg-gradient-to-br from-rose-950/60 to-slate-900 border border-rose-500/30 p-4 mb-3 transition-transform">
+                    <div class="flex items-center justify-between mb-2">
+                        <input type="text" id="sa-p2-name" value="Oponente" onchange="saveStandaloneState()" class="bg-transparent font-bold text-sm text-rose-300 focus:outline-none border-b border-transparent focus:border-rose-400 w-36">
+                        <div class="flex items-center gap-2">
+                            <button onclick="toggleRotateP2()" title="Inverter tela do oponente" class="px-2 py-1 rounded-lg bg-black/30 text-xs text-slate-300 border border-white/10">
+                                <i class="fa-solid fa-retweet"></i> Girar
+                            </button>
+                            <div class="flex items-center gap-1 bg-black/40 px-2 py-1 rounded-lg border border-emerald-500/30">
+                                <i class="fa-solid fa-skull-crossbones text-emerald-400 text-xs"></i>
+                                <button onclick="changeStandalonePoison(2, -1)" class="w-6 h-6 text-xs font-bold text-slate-300">-</button>
+                                <span id="sa-p2-poison" class="text-xs font-bold text-emerald-400 w-4 text-center">0</span>
+                                <button onclick="changeStandalonePoison(2, 1)" class="w-6 h-6 text-xs font-bold text-slate-300">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 my-2">
+                        <div class="flex flex-col gap-1.5">
+                            <button onclick="changeStandaloneLife(2, -5)" class="w-14 h-11 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-300 font-bold text-base active:scale-90 transition">-5</button>
+                            <button onclick="changeStandaloneLife(2, -1)" class="w-14 h-12 rounded-xl bg-rose-500/30 border border-rose-500/40 text-white font-bold text-xl active:scale-90 transition">-1</button>
+                        </div>
+
+                        <div class="text-center flex-1">
+                            <div id="sa-p2-life" class="text-6xl font-extrabold tracking-tight text-white tabular-nums">20</div>
+                        </div>
+
+                        <div class="flex flex-col gap-1.5">
+                            <button onclick="changeStandaloneLife(2, 5)" class="w-14 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-base active:scale-90 transition">+5</button>
+                            <button onclick="changeStandaloneLife(2, 1)" class="w-14 h-12 rounded-xl bg-emerald-500/30 border border-emerald-500/40 text-white font-bold text-xl active:scale-90 transition">+1</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Divisor central -->
+                <div class="flex items-center justify-center my-1">
+                    <div class="h-px bg-mtg-border flex-1"></div>
+                    <span class="px-3 text-[10px] font-mtg tracking-widest text-mtg-gold uppercase">VS</span>
+                    <div class="h-px bg-mtg-border flex-1"></div>
+                </div>
+
+                <!-- Jogador 1 (Base) -->
+                <div class="rounded-2xl bg-gradient-to-br from-sky-950/60 to-slate-900 border border-sky-500/30 p-4 mt-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <input type="text" id="sa-p1-name" value="Você" onchange="saveStandaloneState()" class="bg-transparent font-bold text-sm text-sky-300 focus:outline-none border-b border-transparent focus:border-sky-400 w-36">
+                        <div class="flex items-center gap-1 bg-black/40 px-2 py-1 rounded-lg border border-emerald-500/30">
+                            <i class="fa-solid fa-skull-crossbones text-emerald-400 text-xs"></i>
+                            <button onclick="changeStandalonePoison(1, -1)" class="w-6 h-6 text-xs font-bold text-slate-300">-</button>
+                            <span id="sa-p1-poison" class="text-xs font-bold text-emerald-400 w-4 text-center">0</span>
+                            <button onclick="changeStandalonePoison(1, 1)" class="w-6 h-6 text-xs font-bold text-slate-300">+</button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 my-2">
+                        <div class="flex flex-col gap-1.5">
+                            <button onclick="changeStandaloneLife(1, -5)" class="w-14 h-11 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-300 font-bold text-base active:scale-90 transition">-5</button>
+                            <button onclick="changeStandaloneLife(1, -1)" class="w-14 h-12 rounded-xl bg-rose-500/30 border border-rose-500/40 text-white font-bold text-xl active:scale-90 transition">-1</button>
+                        </div>
+
+                        <div class="text-center flex-1">
+                            <div id="sa-p1-life" class="text-6xl font-extrabold tracking-tight text-white tabular-nums">20</div>
+                        </div>
+
+                        <div class="flex flex-col gap-1.5">
+                            <button onclick="changeStandaloneLife(1, 5)" class="w-14 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-base active:scale-90 transition">+5</button>
+                            <button onclick="changeStandaloneLife(1, 1)" class="w-14 h-12 rounded-xl bg-emerald-500/30 border border-emerald-500/40 text-white font-bold text-xl active:scale-90 transition">+1</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Navegação Inferior Fixa (Mobile-First) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-mtg-card/95 backdrop-blur-md border-t border-mtg-border px-2 py-1.5 flex justify-around items-center shadow-2xl">
+        <button onclick="switchTab('players')" id="nav-players" class="nav-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-mtg-gold transition flex-1">
+            <i class="fa-solid fa-users text-lg mb-0.5"></i>
+            <span class="text-[11px] font-semibold">Jogadores</span>
+        </button>
+        <button onclick="switchTab('matches')" id="nav-matches" class="nav-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-mtg-muted hover:text-white transition flex-1 relative">
+            <i class="fa-solid fa-swords text-lg mb-0.5"></i>
+            <span class="text-[11px] font-semibold">Jogos</span>
+            <span id="nav-matches-badge" class="hidden absolute top-1 right-5 w-2 h-2 rounded-full bg-mtg-gold"></span>
+        </button>
+        <button onclick="switchTab('standings')" id="nav-standings" class="nav-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-mtg-muted hover:text-white transition flex-1">
+            <i class="fa-solid fa-trophy text-lg mb-0.5"></i>
+            <span class="text-[11px] font-semibold">Ranking</span>
+        </button>
+        <button onclick="switchTab('lifecounter')" id="nav-lifecounter" class="nav-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-mtg-muted hover:text-white transition flex-1">
+            <i class="fa-solid fa-heart text-lg mb-0.5"></i>
+            <span class="text-[11px] font-semibold">Vida</span>
+        </button>
+    </nav>
+
+    <!-- MODAL: MARCADOR DE VIDA E RESULTADO DA PARTIDA (Bo3) -->
+    <div id="match-modal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-mtg-card border-t sm:border border-mtg-border rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[94vh] overflow-y-auto p-4 sm:p-5 shadow-2xl fade-in">
+            <!-- Topo do Modal -->
+            <div class="flex items-center justify-between pb-3 border-b border-mtg-border">
+                <div>
+                    <span id="modal-round-label" class="text-[11px] uppercase tracking-wider text-mtg-gold font-bold">Rodada 1 • Mesa 1</span>
+                    <h3 class="font-bold text-base text-white">Marcador & Resultado (Md3)</h3>
+                </div>
+                <button onclick="closeMatchModal()" class="w-9 h-9 rounded-full bg-mtg-bg border border-mtg-border text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Placar de Games da Partida (Bo3) -->
+            <div class="my-3 bg-mtg-bg border border-mtg-border rounded-2xl p-3">
+                <div class="flex items-center justify-between text-center">
+                    <div class="flex-1">
+                        <p id="modal-p1-name" class="font-bold text-sm text-sky-300 truncate px-1">Jogador 1</p>
+                        <div class="flex items-center justify-center gap-3 mt-1.5">
+                            <button onclick="adjustMatchWins(1, -1)" class="w-8 h-8 rounded-lg bg-mtg-card border border-mtg-border text-slate-300 font-bold active:scale-90">-</button>
+                            <span id="modal-p1-wins" class="text-3xl font-extrabold text-white">0</span>
+                            <button onclick="adjustMatchWins(1, 1)" class="w-8 h-8 rounded-lg bg-mtg-card border border-mtg-border text-mtg-gold font-bold active:scale-90">+</button>
+                        </div>
+                    </div>
+
+                    <div class="px-2 flex flex-col items-center">
+                        <span class="text-xs font-bold text-mtg-muted uppercase">Games</span>
+                        <span class="text-xs text-slate-500 mt-1">Empates: <strong id="modal-draws" class="text-slate-300">0</strong></span>
+                        <div class="flex gap-1 mt-1">
+                            <button onclick="adjustMatchDraws(-1)" class="px-2 py-0.5 rounded bg-mtg-card border border-mtg-border text-[10px]">-1</button>
+                            <button onclick="adjustMatchDraws(1)" class="px-2 py-0.5 rounded bg-mtg-card border border-mtg-border text-[10px]">+1</button>
+                        </div>
+                    </div>
+
+                    <div class="flex-1">
+                        <p id="modal-p2-name" class="font-bold text-sm text-rose-300 truncate px-1">Jogador 2</p>
+                        <div class="flex items-center justify-center gap-3 mt-1.5">
+                            <button onclick="adjustMatchWins(2, -1)" class="w-8 h-8 rounded-lg bg-mtg-card border border-mtg-border text-slate-300 font-bold active:scale-90">-</button>
+                            <span id="modal-p2-wins" class="text-3xl font-extrabold text-white">0</span>
+                            <button onclick="adjustMatchWins(2, 1)" class="w-8 h-8 rounded-lg bg-mtg-card border border-mtg-border text-mtg-gold font-bold active:scale-90">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Atalhos Rápidos de Placar Final -->
+                <div class="mt-3 pt-2.5 border-t border-mtg-border/60">
+                    <p class="text-[10px] uppercase tracking-wider text-mtg-muted text-center mb-1.5">Atalho Placar Rápido</p>
+                    <div class="grid grid-cols-5 gap-1.5">
+                        <button onclick="setQuickScore(2, 0, 0)" class="py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold active:scale-95">2 - 0</button>
+                        <button onclick="setQuickScore(2, 1, 0)" class="py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold active:scale-95">2 - 1</button>
+                        <button onclick="setQuickScore(1, 1, 1)" class="py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold active:scale-95">1 - 1</button>
+                        <button onclick="setQuickScore(1, 2, 0)" class="py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold active:scale-95">1 - 2</button>
+                        <button onclick="setQuickScore(0, 2, 0)" class="py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold active:scale-95">0 - 2</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contador de Vida Integrado para o Game Atual -->
+            <div class="bg-mtg-bg/70 border border-mtg-border rounded-2xl p-3 mb-4">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-mtg-gold flex items-center gap-1.5">
+                        <i class="fa-solid fa-heart"></i> Vida do Game Atual
+                    </span>
+                    <button onclick="resetModalGameLife()" class="text-[11px] px-2.5 py-1 rounded-lg bg-mtg-card border border-mtg-border text-slate-300 hover:text-white active:scale-95">
+                        <i class="fa-solid fa-rotate-left mr-1"></i>Resetar 20/20
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <!-- Vida Jogador 1 -->
+                    <div class="rounded-xl bg-sky-950/40 border border-sky-500/25 p-2.5 text-center">
+                        <div class="flex items-center justify-between text-[11px] text-sky-300 mb-1">
+                            <span id="modal-life-p1-label" class="font-semibold truncate">P1</span>
+                            <span class="flex items-center gap-1 text-emerald-400">
+                                <i class="fa-solid fa-skull"></i>
+                                <button onclick="changeModalPoison(1, -1)" class="px-1">-</button>
+                                <span id="modal-p1-poison">0</span>
+                                <button onclick="changeModalPoison(1, 1)" class="px-1">+</button>
+                            </span>
+                        </div>
+                        <div id="modal-p1-life" class="text-4xl font-extrabold text-white my-1 tabular-nums">20</div>
+                        <div class="grid grid-cols-4 gap-1 mt-2">
+                            <button onclick="changeModalLife(1, -5)" class="py-1.5 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-bold active:scale-90">-5</button>
+                            <button onclick="changeModalLife(1, -1)" class="py-1.5 rounded-lg bg-rose-500/30 text-white text-xs font-bold active:scale-90">-1</button>
+                            <button onclick="changeModalLife(1, 1)" class="py-1.5 rounded-lg bg-emerald-500/30 text-white text-xs font-bold active:scale-90">+1</button>
+                            <button onclick="changeModalLife(1, 5)" class="py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold active:scale-90">+5</button>
+                        </div>
+                        <button onclick="winCurrentGame(1)" class="mt-2 w-full py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-white text-[11px] font-bold active:scale-95 transition">
+                            +1 Game para <span id="btn-win-g1-name">P1</span>
+                        </button>
+                    </div>
+
+                    <!-- Vida Jogador 2 -->
+                    <div class="rounded-xl bg-rose-950/40 border border-rose-500/25 p-2.5 text-center">
+                        <div class="flex items-center justify-between text-[11px] text-rose-300 mb-1">
+                            <span id="modal-life-p2-label" class="font-semibold truncate">P2</span>
+                            <span class="flex items-center gap-1 text-emerald-400">
+                                <i class="fa-solid fa-skull"></i>
+                                <button onclick="changeModalPoison(2, -1)" class="px-1">-</button>
+                                <span id="modal-p2-poison">0</span>
+                                <button onclick="changeModalPoison(2, 1)" class="px-1">+</button>
+                            </span>
+                        </div>
+                        <div id="modal-p2-life" class="text-4xl font-extrabold text-white my-1 tabular-nums">20</div>
+                        <div class="grid grid-cols-4 gap-1 mt-2">
+                            <button onclick="changeModalLife(2, -5)" class="py-1.5 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-bold active:scale-90">-5</button>
+                            <button onclick="changeModalLife(2, -1)" class="py-1.5 rounded-lg bg-rose-500/30 text-white text-xs font-bold active:scale-90">-1</button>
+                            <button onclick="changeModalLife(2, 1)" class="py-1.5 rounded-lg bg-emerald-500/30 text-white text-xs font-bold active:scale-90">+1</button>
+                            <button onclick="changeModalLife(2, 5)" class="py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold active:scale-90">+5</button>
+                        </div>
+                        <button onclick="winCurrentGame(2)" class="mt-2 w-full py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-bold active:scale-95 transition">
+                            +1 Game para <span id="btn-win-g2-name">P2</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Botões de Ação do Modal -->
+            <div class="flex gap-2">
+                <button onclick="clearMatchResult()" class="px-4 py-3.5 rounded-xl bg-mtg-bg border border-mtg-border text-slate-400 hover:text-rose-400 text-xs font-bold active:scale-95 transition">
+                    Limpar
+                </button>
+                <button onclick="saveMatchResult()" class="flex-1 py-3.5 rounded-xl bg-mtg-gold hover:bg-mtg-goldHover text-slate-950 font-extrabold text-sm tracking-wide shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check"></i> SALVAR RESULTADO
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: EXPORTAR / COMPARTILHAR RESULTADOS -->
+    <div id="share-modal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-mtg-card border border-mtg-border rounded-3xl w-full max-w-md p-5 shadow-2xl fade-in">
+            <div class="flex items-center justify-between pb-3 border-b border-mtg-border">
+                <h3 class="font-mtg font-bold text-base text-mtg-gold flex items-center gap-2">
+                    <i class="fa-solid fa-share-nodes"></i> Resumo do Torneio
+                </h3>
+                <button onclick="closeShareModal()" class="w-8 h-8 rounded-full bg-mtg-bg border border-mtg-border text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-mtg-muted mt-3 mb-2">Copie o texto abaixo para enviar no grupo do WhatsApp:</p>
+            <textarea id="share-textarea" rows="10" readonly class="w-full bg-mtg-bg border border-mtg-border rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none"></textarea>
+            <div class="flex gap-2 mt-4">
+                <button onclick="copyShareText()" class="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="fa-solid fa-copy"></i> Copiar para Área de Transferência
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONFIRMAÇÃO DE RESET (Substitui confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-mtg-card border border-mtg-border rounded-3xl w-full max-w-sm p-5 shadow-2xl fade-in text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="font-bold text-base text-white mb-1">Reiniciar Torneio?</h3>
+            <p class="text-xs text-mtg-muted mb-5">Escolha se deseja apenas zerar as partidas mantendo os jogadores ou apagar tudo.</p>
+            <div class="space-y-2">
+                <button onclick="resetMatchesOnly()" class="w-full py-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs active:scale-95 transition">
+                    Zerar Partidas (Manter Jogadores)
+                </button>
+                <button onclick="resetEverything()" class="w-full py-3 rounded-xl bg-rose-600 text-white font-bold text-xs active:scale-95 transition">
+                    Apagar Tudo e Começar do Zero
+                </button>
+                <button onclick="closeConfirmModal()" class="w-full py-2.5 rounded-xl bg-mtg-bg border border-mtg-border text-slate-400 font-semibold text-xs mt-1">
+                    Cancelar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // ESTADO GLOBAL DO APLICATIVO (Persistido no LocalStorage)
+        // =========================================================================
+        const STORAGE_KEY = 'mtg_draft_companion_v1';
+
+        let state = {
+            format: 'round-robin', // 'round-robin' | 'swiss'
+            swissTotalRounds: 3,
+            started: false,
+            players: [], // { id, name }
+            rounds: [],  // Array de rodadas; cada rodada = Array de matches
+            currentRoundIndex: 0,
+            standalone: {
+                p1Name: 'Você',
+                p2Name: 'Oponente',
+                p1Life: 20,
+                p2Life: 20,
+                p1Poison: 0,
+                p2Poison: 0,
+                p2Rotated: false
+            }
+        };
+
+        // Estado temporário do modal de partida em edição
+        let activeModalMatch = {
+            roundIdx: 0,
+            matchIdx: 0,
+            p1Wins: 0,
+            p2Wins: 0,
+            draws: 0,
+            p1Life: 20,
+            p2Life: 20,
+            p1Poison: 0,
+            p2Poison: 0
+        };
+
+        // =========================================================================
+        // INICIALIZAÇÃO E PERSISTÊNCIA
+        // =========================================================================
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    state = { ...state, ...parsed };
+                }
+            } catch (e) {
+                console.error('Erro ao carregar dados do LocalStorage:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('Erro ao salvar dados no LocalStorage:', e);
+            }
+            updateHeaderSubtitle();
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-mtg-card border-mtg-gold text-white',
+                success: 'bg-emerald-950/95 border-emerald-500 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500 text-rose-200'
+            };
+            const icons = {
+                info: 'fa-circle-info text-mtg-gold',
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-rose-400'
+            };
+            toast.className = `px-4 py-3 rounded-xl border shadow-xl text-xs font-semibold flex items-center gap-2.5 fade-in ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s';
+                setTimeout(() => toast.remove(), 250);
+            }, 2600);
+        }
+
+        // =========================================================================
+        // NAVEGAÇÃO ENTRE ABAS
+        // =========================================================================
+        function switchTab(tabName) {
+            const tabs = ['players', 'matches', 'standings', 'lifecounter'];
+            tabs.forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${t}`);
+                navBtn.classList.remove('text-mtg-gold');
+                navBtn.classList.add('text-mtg-muted');
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeNav = document.getElementById(`nav-${tabName}`);
+            activeNav.classList.remove('text-mtg-muted');
+            activeNav.classList.add('text-mtg-gold');
+
+            if (tabName === 'matches') renderMatchesTab();
+            if (tabName === 'standings') renderStandingsTab();
+        }
+
+        function updateHeaderSubtitle() {
+            const sub = document.getElementById('header-subtitle');
+            if (!state.started) {
+                sub.textContent = `${state.players.length} jogador(es) cadastrado(s)`;
+            } else {
+                const formatLabel = state.format === 'round-robin' ? 'Todos contra Todos' : 'Suíço';
+                sub.textContent = `${formatLabel} • Rodada ${state.currentRoundIndex + 1} de ${state.rounds.length}`;
+            }
+        }
+
+        // =========================================================================
+        // ABA 1: CADASTRO DE JOGADORES E CONFIGURAÇÃO
+        // =========================================================================
+        function setTournamentFormat(fmt) {
+            if (state.started) {
+                showToast('Reinicie o torneio para alterar o formato.', 'error');
+                return;
+            }
+            state.format = fmt;
+            saveState();
+            renderFormatButtons();
+        }
+
+        function changeSwissRounds(delta) {
+            if (state.started) return;
+            const next = state.swissTotalRounds + delta;
+            if (next >= 2 && next <= 10) {
+                state.swissTotalRounds = next;
+                document.getElementById('swiss-rounds-display').textContent = next;
+                saveState();
+            }
+        }
+
+        function renderFormatButtons() {
+            const btnRR = document.getElementById('btn-format-rr');
+            const btnSwiss = document.getElementById('btn-format-swiss');
+            const swissConfig = document.getElementById('swiss-rounds-config');
+
+            if (state.format === 'round-robin') {
+                btnRR.className = 'p-3.5 rounded-xl border border-mtg-gold bg-mtg-gold/10 text-left transition flex flex-col justify-between';
+                btnRR.querySelector('.format-check').classList.remove('hidden');
+                btnSwiss.className = 'p-3.5 rounded-xl border border-mtg-border bg-mtg-bg/60 text-left transition flex flex-col justify-between opacity-75';
+                btnSwiss.querySelector('.format-check').classList.add('hidden');
+                swissConfig.classList.add('hidden');
+            } else {
+                btnSwiss.className = 'p-3.5 rounded-xl border border-mtg-gold bg-mtg-gold/10 text-left transition flex flex-col justify-between';
+                btnSwiss.querySelector('.format-check').classList.remove('hidden');
+                btnRR.className = 'p-3.5 rounded-xl border border-mtg-border bg-mtg-bg/60 text-left transition flex flex-col justify-between opacity-75';
+                btnRR.querySelector('.format-check').classList.add('hidden');
+                swissConfig.classList.remove('hidden');
+                document.getElementById('swiss-rounds-display').textContent = state.swissTotalRounds;
+            }
+        }
+
+        function handleAddPlayer(e) {
+            e.preventDefault();
+            if (state.started) {
+                showToast('O torneio já começou! Não é possível adicionar jogadores.', 'error');
+                return;
+            }
+            const input = document.getElementById('player-name-input');
+            const name = input.value.trim();
+            if (!name) return;
+
+            if (state.players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+                showToast('Já existe um jogador com esse nome.', 'error');
+                return;
+            }
+
+            state.players.push({
+                id: 'p_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+                name: name
+            });
+
+            input.value = '';
+            // Sugestão automática de rodadas para Suíço
+            if (state.players.length >= 4) {
+                state.swissTotalRounds = Math.ceil(Math.log2(state.players.length));
+                document.getElementById('swiss-rounds-display').textContent = state.swissTotalRounds;
+            }
+
+            saveState();
+            renderPlayersList();
+        }
+
+        function removePlayer(id) {
+            if (state.started) return;
+            state.players = state.players.filter(p => p.id !== id);
+            saveState();
+            renderPlayersList();
+        }
+
+        function editPlayerName(id, newName) {
+            const trimmed = newName.trim();
+            if (!trimmed) {
+                renderPlayersList();
+                return;
+            }
+            const player = state.players.find(p => p.id === id);
+            if (player) {
+                player.name = trimmed;
+                saveState();
+            }
+        }
+
+        function renderPlayersList() {
+            const listEl = document.getElementById('players-list');
+            const countEl = document.getElementById('player-count');
+            const oddNotice = document.getElementById('odd-players-notice');
+            const startContainer = document.getElementById('start-tournament-container');
+            const statusBadge = document.getElementById('tournament-status-badge');
+            const addForm = document.getElementById('add-player-form');
+
+            countEl.textContent = state.players.length;
+
+            if (state.started) {
+                statusBadge.textContent = 'Torneio em Andamento';
+                statusBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-mtg-gold/15 text-mtg-gold border border-mtg-gold/30 font-semibold';
+                addForm.classList.add('hidden');
+                startContainer.innerHTML = `
+                    <button onclick="switchTab('matches')" class="w-full py-4 rounded-2xl bg-mtg-card border border-mtg-gold text-mtg-gold font-bold text-sm tracking-wide active:scale-[0.98] transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-swords"></i> IR PARA OS JOGOS DA RODADA
+                    </button>
+                `;
+            } else {
+                statusBadge.textContent = 'Inscrições Abertas';
+                statusBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold';
+                addForm.classList.remove('hidden');
+                startContainer.innerHTML = `
+                    <button onclick="startTournament()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-mtg-gold to-yellow-600 text-slate-950 font-mtg font-extrabold text-base tracking-wider shadow-lg mtg-glow active:scale-[0.98] transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-swords"></i> GERAR CHAVEAMENTO E INICIAR
+                    </button>
+                `;
+            }
+
+            if (state.players.length > 0 && state.players.length % 2 !== 0) {
+                oddNotice.classList.remove('hidden');
+            } else {
+                oddNotice.classList.add('hidden');
+            }
+
+            if (state.players.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-mtg-muted text-xs border border-dashed border-mtg-border rounded-xl">
+                        <i class="fa-solid fa-user-plus text-2xl mb-2 text-slate-600 block"></i>
+                        Adicione pelo menos 2 jogadores para começar o Draft.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = state.players.map((player, index) => `
+                <div class="flex items-center justify-between bg-mtg-bg border border-mtg-border rounded-xl px-3.5 py-2.5 gap-2">
+                    <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                        <span class="w-6 h-6 rounded-lg bg-mtg-card border border-mtg-border text-mtg-gold text-xs font-bold flex items-center justify-center shrink-0">
+                            ${index + 1}
+                        </span>
+                        <input type="text" value="${escapeHtml(player.name)}"
+                            onchange="editPlayerName('${player.id}', this.value)"
+                            class="bg-transparent text-sm font-semibold text-white focus:outline-none focus:border-b focus:border-mtg-gold w-full truncate">
+                    </div>
+                    ${!state.started ? `
+                        <button onclick="removePlayer('${player.id}')" title="Remover jogador" class="w-8 h-8 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 flex items-center justify-center transition shrink-0">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    ` : ''}
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // ALGORITMOS DE CHAVEAMENTO (ROUND-ROBIN & SUÍÇO)
+        // =========================================================================
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function startTournament() {
+            if (state.players.length < 2) {
+                showToast('Adicione pelo menos 2 jogadores!', 'error');
+                return;
+            }
+
+            // Embaralhar ordem inicial dos assentos
+            const shuffledPlayers = shuffleArray(state.players);
+            state.players = shuffledPlayers;
+            state.started = true;
+            state.currentRoundIndex = 0;
+
+            if (state.format === 'round-robin') {
+                state.rounds = generateRoundRobinSchedule(shuffledPlayers);
+            } else {
+                // Gera apenas a Rodada 1 aleatória no Suíço
+                state.rounds = [createPairingsFromOrderedList(shuffledPlayers, 1)];
+            }
+
+            saveState();
+            renderPlayersList();
+            document.getElementById('nav-matches-badge').classList.remove('hidden');
+            showToast('Chaveamento gerado com sucesso!', 'success');
+            switchTab('matches');
+        }
+
+        // Método do Círculo (Berger Tables) para Todos contra Todos completo
+        function generateRoundRobinSchedule(players) {
+            const list = [...players];
+            const hasBye = list.length % 2 !== 0;
+            if (hasBye) {
+                list.push({ id: 'BYE', name: 'BYE' });
+            }
+
+            const numPlayers = list.length;
+            const numRounds = numPlayers - 1;
+            const half = numPlayers / 2;
+            const rounds = [];
+
+            const fixed = list[0];
+            let rotating = list.slice(1);
+
+            for (let r = 0; r < numRounds; r++) {
+                const roundMatches = [];
+                const currentCircle = [fixed, ...rotating];
+
+                for (let i = 0; i < half; i++) {
+                    const p1 = currentCircle[i];
+                    const p2 = currentCircle[numPlayers - 1 - i];
+
+                    if (p1.id === 'BYE') {
+                        roundMatches.push(createByeMatch(p2.id));
+                    } else if (p2.id === 'BYE') {
+                        roundMatches.push(createByeMatch(p1.id));
+                    } else {
+                        roundMatches.push({
+                            id: `m_${r}_${i}_${Date.now()}`,
+                            p1Id: p1.id,
+                            p2Id: p2.id,
+                            p1Wins: 0,
+                            p2Wins: 0,
+                            draws: 0,
+                            completed: false,
+                            isBye: false,
+                            p1Life: 20,
+                            p2Life: 20,
+                            p1Poison: 0,
+                            p2Poison: 0
+                        });
+                    }
+                }
+
+                // Ordenar para que o BYE fique sempre por último na lista da rodada
+                roundMatches.sort((a, b) => (a.isBye === b.isBye ? 0 : a.isBye ? 1 : -1));
+                rounds.push(roundMatches);
+
+                // Rotacionar elementos
+                rotating.unshift(rotating.pop());
+            }
+
+            return rounds;
+        }
+
+        function createByeMatch(playerId) {
+            return {
+                id: `bye_${playerId}_${Date.now()}_${Math.random()}`,
+                p1Id: playerId,
+                p2Id: 'BYE',
+                p1Wins: 2,
+                p2Wins: 0,
+                draws: 0,
+                completed: true,
+                isBye: true
+            };
+        }
+
+        // Cria pareamentos a partir de uma lista ordenada (usado no Suíço)
+        function createPairingsFromOrderedList(orderedPlayers, roundNum) {
+            const list = [...orderedPlayers];
+            const matches = [];
+
+            // Se número ímpar, dar BYE para o jogador de menor pontuação que ainda não recebeu BYE
+            if (list.length % 2 !== 0) {
+                let byeIndex = list.length - 1;
+                for (let i = list.length - 1; i >= 0; i--) {
+                    if (!hasPlayerHadBye(list[i].id)) {
+                        byeIndex = i;
+                        break;
+                    }
+                }
+                const byePlayer = list.splice(byeIndex, 1)[0];
+                matches.push(createByeMatch(byePlayer.id));
+            }
+
+            const paired = new Set();
+            for (let i = 0; i < list.length; i++) {
+                if (paired.has(list[i].id)) continue;
+                const p1 = list[i];
+                paired.add(p1.id);
+
+                // Procurar o melhor oponente ainda não enfrentado
+                let opponentIdx = -1;
+                for (let j = i + 1; j < list.length; j++) {
+                    if (!paired.has(list[j].id) && !havePlayersPlayed(p1.id, list[j].id)) {
+                        opponentIdx = j;
+                        break;
+                    }
+                }
+                // Fallback caso todos já tenham se enfrentado
+                if (opponentIdx === -1) {
+                    for (let j = i + 1; j < list.length; j++) {
+                        if (!paired.has(list[j].id)) {
+                            opponentIdx = j;
+                            break;
+                        }
+                    }
+                }
+
+                if (opponentIdx !== -1) {
+                    const p2 = list[opponentIdx];
+                    paired.add(p2.id);
+                    matches.unshift({
+                        id: `m_s${roundNum}_${i}_${Date.now()}`,
+                        p1Id: p1.id,
+                        p2Id: p2.id,
+                        p1Wins: 0,
+                        p2Wins: 0,
+                        draws: 0,
+                        completed: false,
+                        isBye: false,
+                        p1Life: 20,
+                        p2Life: 20,
+                        p1Poison: 0,
+                        p2Poison: 0
+                    });
+                }
+            }
+
+            // Manter BYE no final
+            matches.sort((a, b) => (a.isBye === b.isBye ? 0 : a.isBye ? 1 : -1));
+            return matches;
+        }
+
+        function hasPlayerHadBye(playerId) {
+            return state.rounds.some(round => round.some(m => m.isBye && m.p1Id === playerId));
+        }
+
+        function havePlayersPlayed(idA, idB) {
+            return state.rounds.some(round =>
+                round.some(m => !m.isBye && ((m.p1Id === idA && m.p2Id === idB) || (m.p1Id === idB && m.p2Id === idA)))
+            );
+        }
+
+        function generateNextSwissRound() {
+            const currentRound = state.rounds[state.rounds.length - 1];
+            if (currentRound.some(m => !m.completed)) {
+                showToast('Conclua todas as partidas da rodada atual primeiro!', 'error');
+                return;
+            }
+
+            const standings = calculateStandings();
+            const orderedPlayers = standings.map(s => state.players.find(p => p.id === s.id));
+            const nextRoundNum = state.rounds.length + 1;
+
+            const newRound = createPairingsFromOrderedList(orderedPlayers, nextRoundNum);
+            state.rounds.push(newRound);
+            state.currentRoundIndex = state.rounds.length - 1;
+
+            saveState();
+            renderMatchesTab();
+            showToast(`Rodada ${nextRoundNum} gerada!`, 'success');
+        }
+
+        // =========================================================================
+        // ABA 2: RENDERIZAÇÃO DAS RODADAS E CONFRONTOS
+        // =========================================================================
+        function getPlayerName(id) {
+            if (id === 'BYE') return 'BYE';
+            const p = state.players.find(pl => pl.id === id);
+            return p ? p.name : 'Desconhecido';
+        }
+
+        function prevRound() {
+            if (state.currentRoundIndex > 0) {
+                state.currentRoundIndex--;
+                saveState();
+                renderMatchesTab();
+            }
+        }
+
+        function nextRound() {
+            if (state.currentRoundIndex < state.rounds.length - 1) {
+                state.currentRoundIndex++;
+                saveState();
+                renderMatchesTab();
+            }
+        }
+
+        function goToRound(idx) {
+            state.currentRoundIndex = idx;
+            saveState();
+            renderMatchesTab();
+        }
+
+        function renderMatchesTab() {
+            const container = document.getElementById('matches-container');
+            const titleEl = document.getElementById('current-round-title');
+            const statusEl = document.getElementById('current-round-status');
+            const pillsEl = document.getElementById('rounds-pills');
+            const swissNextBtn = document.getElementById('swiss-next-round-container');
+
+            if (!state.started || state.rounds.length === 0) {
+                titleEl.textContent = 'Nenhuma Rodada';
+                statusEl.textContent = 'Inicie o torneio na aba Jogadores';
+                pillsEl.innerHTML = '';
+                swissNextBtn.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="bg-mtg-card border border-mtg-border rounded-2xl p-8 text-center">
+                        <i class="fa-solid fa-dragon text-4xl text-mtg-gold/50 mb-3"></i>
+                        <h3 class="font-bold text-base text-white mb-1">Chaveamento ainda não gerado</h3>
+                        <p class="text-xs text-mtg-muted mb-4">Cadastre os jogadores do Draft e clique em "Gerar Chaveamento e Iniciar".</p>
+                        <button onclick="switchTab('players')" class="px-5 py-2.5 rounded-xl bg-mtg-gold text-slate-950 font-bold text-xs">
+                            Ir para Jogadores
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const rIdx = state.currentRoundIndex;
+            const roundMatches = state.rounds[rIdx];
+            const completedCount = roundMatches.filter(m => m.completed).length;
+
+            titleEl.textContent = `Rodada ${rIdx + 1} de ${state.rounds.length}`;
+            statusEl.textContent = `${completedCount} de ${roundMatches.length} partidas concluídas`;
+
+            document.getElementById('btn-prev-round').disabled = rIdx === 0;
+            document.getElementById('btn-next-round').disabled = rIdx === state.rounds.length - 1;
+
+            // Pílulas de navegação rápida
+            pillsEl.innerHTML = state.rounds.map((r, i) => {
+                const isDone = r.every(m => m.completed);
+                const isActive = i === rIdx;
+                let cls = 'px-3.5 py-1.5 rounded-xl text-xs font-bold border shrink-0 transition ';
+                if (isActive) {
+                    cls += 'bg-mtg-gold text-slate-950 border-mtg-gold';
+                } else if (isDone) {
+                    cls += 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+                } else {
+                    cls += 'bg-mtg-card text-mtg-muted border-mtg-border';
+                }
+                return `<button onclick="goToRound(${i})" class="${cls}">R${i + 1} ${isDone ? '✓' : ''}</button>`;
+            }).join('');
+
+            // Mostrar botão de gerar próxima rodada se for Suíço, estiver na última rodada gerada, todas estiverem concluídas e ainda não atingiu o total de rodadas
+            const isLastGeneratedRound = rIdx === state.rounds.length - 1;
+            const allCompleted = completedCount === roundMatches.length;
+            if (state.format === 'swiss' && isLastGeneratedRound && allCompleted && state.rounds.length < state.swissTotalRounds) {
+                swissNextBtn.classList.remove('hidden');
+            } else {
+                swissNextBtn.classList.add('hidden');
+            }
+
+            // Renderizar Cards das Partidas
+            container.innerHTML = roundMatches.map((match, mIdx) => {
+                const p1Name = getPlayerName(match.p1Id);
+                const p2Name = getPlayerName(match.p2Id);
+
+                if (match.isBye) {
+                    return `
+                        <div class="bg-mtg-card/70 border border-mtg-border rounded-2xl p-4 flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 text-xs font-bold">BYE</span>
+                                <div>
+                                    <p class="font-bold text-sm text-white">${escapeHtml(p1Name)}</p>
+                                    <p class="text-xs text-mtg-muted">Vitória automática (2 - 0 • +3 pts)</p>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+                        </div>
+                    `;
+                }
+
+                const p1Won = match.completed && match.p1Wins > match.p2Wins;
+                const p2Won = match.completed && match.p2Wins > match.p1Wins;
+                const isDraw = match.completed && match.p1Wins === match.p2Wins;
+
+                return `
+                    <div onclick="openMatchModal(${rIdx}, ${mIdx})" class="bg-mtg-card hover:bg-mtg-cardHover border ${match.completed ? 'border-emerald-500/35' : 'border-mtg-border'} rounded-2xl p-4 shadow-md cursor-pointer active:scale-[0.99] transition">
+                        <div class="flex items-center justify-between text-[11px] text-mtg-muted mb-2.5">
+                            <span class="font-semibold uppercase tracking-wider">Mesa ${mIdx + 1}</span>
+                            ${match.completed
+                                ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold"><i class="fa-solid fa-check mr-1"></i>Finalizada</span>`
+                                : `<span class="px-2 py-0.5 rounded-full bg-mtg-gold/15 text-mtg-gold font-bold"><i class="fa-solid fa-heart-pulse mr-1"></i>Abrir Marcador</span>`
+                            }
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <!-- Jogador 1 -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    ${p1Won ? '<i class="fa-solid fa-crown text-mtg-gold text-xs shrink-0"></i>' : ''}
+                                    <p class="font-bold text-sm truncate ${p1Won ? 'text-mtg-gold' : 'text-white'}">${escapeHtml(p1Name)}</p>
+                                </div>
+                            </div>
+
+                            <!-- Placar Central -->
+                            <div class="px-3.5 py-1.5 rounded-xl bg-mtg-bg border border-mtg-border flex items-center gap-2 shrink-0">
+                                <span class="text-base font-extrabold ${p1Won ? 'text-mtg-gold' : 'text-white'}">${match.p1Wins}</span>
+                                <span class="text-xs text-mtg-muted font-bold">x</span>
+                                <span class="text-base font-extrabold ${p2Won ? 'text-mtg-gold' : 'text-white'}">${match.p2Wins}</span>
+                            </div>
+
+                            <!-- Jogador 2 -->
+                            <div class="flex-1 min-w-0 text-right">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    <p class="font-bold text-sm truncate ${p2Won ? 'text-mtg-gold' : 'text-white'}">${escapeHtml(p2Name)}</p>
+                                    ${p2Won ? '<i class="fa-solid fa-crown text-mtg-gold text-xs shrink-0"></i>' : ''}
+                                </div>
+                            </div>
+                        </div>
+
+                        ${isDraw ? `<p class="text-center text-[11px] text-amber-400 font-semibold mt-2">Empate (${match.p1Wins}-${match.p2Wins})</p>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // MODAL DA PARTIDA (MARCADOR DE VIDA INTEGRADO + PLACAR MD3)
+        // =========================================================================
+        function openMatchModal(roundIdx, matchIdx) {
+            const match = state.rounds[roundIdx][matchIdx];
+            if (!match || match.isBye) return;
+
+            activeModalMatch = {
+                roundIdx,
+                matchIdx,
+                p1Wins: match.p1Wins || 0,
+                p2Wins: match.p2Wins || 0,
+                draws: match.draws || 0,
+                p1Life: match.p1Life ?? 20,
+                p2Life: match.p2Life ?? 20,
+                p1Poison: match.p1Poison ?? 0,
+                p2Poison: match.p2Poison ?? 0
+            };
+
+            const p1Name = getPlayerName(match.p1Id);
+            const p2Name = getPlayerName(match.p2Id);
+
+            document.getElementById('modal-round-label').textContent = `Rodada ${roundIdx + 1} • Mesa ${matchIdx + 1}`;
+            document.getElementById('modal-p1-name').textContent = p1Name;
+            document.getElementById('modal-p2-name').textContent = p2Name;
+            document.getElementById('modal-life-p1-label').textContent = p1Name;
+            document.getElementById('modal-life-p2-label').textContent = p2Name;
+            document.getElementById('btn-win-g1-name').textContent = p1Name.split(' ')[0];
+            document.getElementById('btn-win-g2-name').textContent = p2Name.split(' ')[0];
+
+            updateModalUI();
+            document.getElementById('match-modal').classList.remove('hidden');
+        }
+
+        function closeMatchModal() {
+            // Salva o estado atual da vida mesmo se fechar sem finalizar a partida
+            const { roundIdx, matchIdx, p1Life, p2Life, p1Poison, p2Poison } = activeModalMatch;
+            const match = state.rounds[roundIdx]?.[matchIdx];
+            if (match) {
+                match.p1Life = p1Life;
+                match.p2Life = p2Life;
+                match.p1Poison = p1Poison;
+                match.p2Poison = p2Poison;
+                saveState();
+            }
+            document.getElementById('match-modal').classList.add('hidden');
+        }
+
+        function updateModalUI() {
+            document.getElementById('modal-p1-wins').textContent = activeModalMatch.p1Wins;
+            document.getElementById('modal-p2-wins').textContent = activeModalMatch.p2Wins;
+            document.getElementById('modal-draws').textContent = activeModalMatch.draws;
+
+            const p1LifeEl = document.getElementById('modal-p1-life');
+            const p2LifeEl = document.getElementById('modal-p2-life');
+            p1LifeEl.textContent = activeModalMatch.p1Life;
+            p2LifeEl.textContent = activeModalMatch.p2Life;
+
+            p1LifeEl.className = `text-4xl font-extrabold my-1 tabular-nums ${activeModalMatch.p1Life <= 0 ? 'text-rose-500' : 'text-white'}`;
+            p2LifeEl.className = `text-4xl font-extrabold my-1 tabular-nums ${activeModalMatch.p2Life <= 0 ? 'text-rose-500' : 'text-white'}`;
+
+            document.getElementById('modal-p1-poison').textContent = activeModalMatch.p1Poison;
+            document.getElementById('modal-p2-poison').textContent = activeModalMatch.p2Poison;
+        }
+
+        function adjustMatchWins(playerNum, delta) {
+            if (playerNum === 1) {
+                activeModalMatch.p1Wins = Math.max(0, Math.min(3, activeModalMatch.p1Wins + delta));
+            } else {
+                activeModalMatch.p2Wins = Math.max(0, Math.min(3, activeModalMatch.p2Wins + delta));
+            }
+            updateModalUI();
+        }
+
+        function adjustMatchDraws(delta) {
+            activeModalMatch.draws = Math.max(0, Math.min(3, activeModalMatch.draws + delta));
+            updateModalUI();
+        }
+
+        function setQuickScore(w1, w2, d) {
+            activeModalMatch.p1Wins = w1;
+            activeModalMatch.p2Wins = w2;
+            activeModalMatch.draws = d;
+            updateModalUI();
+        }
+
+        function changeModalLife(playerNum, delta) {
+            if (playerNum === 1) {
+                activeModalMatch.p1Life += delta;
+            } else {
+                activeModalMatch.p2Life += delta;
+            }
+            updateModalUI();
+        }
+
+        function changeModalPoison(playerNum, delta) {
+            if (playerNum === 1) {
+                activeModalMatch.p1Poison = Math.max(0, activeModalMatch.p1Poison + delta);
+            } else {
+                activeModalMatch.p2Poison = Math.max(0, activeModalMatch.p2Poison + delta);
+            }
+            updateModalUI();
+        }
+
+        function resetModalGameLife() {
+            activeModalMatch.p1Life = 20;
+            activeModalMatch.p2Life = 20;
+            activeModalMatch.p1Poison = 0;
+            activeModalMatch.p2Poison = 0;
+            updateModalUI();
+        }
+
+        function winCurrentGame(playerNum) {
+            if (playerNum === 1 && activeModalMatch.p1Wins < 2) {
+                activeModalMatch.p1Wins++;
+            } else if (playerNum === 2 && activeModalMatch.p2Wins < 2) {
+                activeModalMatch.p2Wins++;
+            }
+            // Reseta a vida para o próximo game da Md3
+            resetModalGameLife();
+            showToast('Game registrado! Vida resetada para 20/20.', 'info');
+        }
+
+        function saveMatchResult() {
+            const { roundIdx, matchIdx, p1Wins, p2Wins, draws, p1Life, p2Life, p1Poison, p2Poison } = activeModalMatch;
+            if (p1Wins === 0 && p2Wins === 0 && draws === 0) {
+                showToast('Defina o placar da partida antes de salvar!', 'error');
+                return;
+            }
+
+            const match = state.rounds[roundIdx][matchIdx];
+            match.p1Wins = p1Wins;
+            match.p2Wins = p2Wins;
+            match.draws = draws;
+            match.p1Life = p1Life;
+            match.p2Life = p2Life;
+            match.p1Poison = p1Poison;
+            match.p2Poison = p2Poison;
+            match.completed = true;
+
+            saveState();
+            document.getElementById('match-modal').classList.add('hidden');
+            renderMatchesTab();
+            showToast('Resultado da partida salvo!', 'success');
+        }
+
+        function clearMatchResult() {
+            const { roundIdx, matchIdx } = activeModalMatch;
+            const match = state.rounds[roundIdx][matchIdx];
+            match.p1Wins = 0;
+            match.p2Wins = 0;
+            match.draws = 0;
+            match.p1Life = 20;
+            match.p2Life = 20;
+            match.p1Poison = 0;
+            match.p2Poison = 0;
+            match.completed = false;
+
+            saveState();
+            document.getElementById('match-modal').classList.add('hidden');
+            renderMatchesTab();
+            showToast('Resultado limpo.', 'info');
+        }
+
+        // =========================================================================
+        // ABA 3: CÁLCULO DE CLASSIFICAÇÃO E CRITÉRIOS DE DESEMPATE (OMW% e GW%)
+        // =========================================================================
+        function calculateStandings() {
+            const statsMap = {};
+
+            state.players.forEach(p => {
+                statsMap[p.id] = {
+                    id: p.id,
+                    name: p.name,
+                    matchPoints: 0,
+                    matchesPlayed: 0,
+                    wins: 0,
+                    losses: 0,
+                    draws: 0,
+                    gamePoints: 0,
+                    gamesPlayed: 0,
+                    opponents: []
+                };
+            });
+
+            // Percorrer todas as partidas concluídas
+            state.rounds.forEach(round => {
+                round.forEach(m => {
+                    if (!m.completed) return;
+
+                    if (m.isBye) {
+                        const p1 = statsMap[m.p1Id];
+                        if (p1) {
+                            p1.matchPoints += 3;
+                            p1.matchesPlayed += 1;
+                            p1.wins += 1;
+                            p1.gamePoints += 6; // 2 games vencidos (2 * 3)
+                            p1.gamesPlayed += 2;
+                        }
+                        return;
+                    }
+
+                    const p1 = statsMap[m.p1Id];
+                    const p2 = statsMap[m.p2Id];
+                    if (!p1 || !p2) return;
+
+                    p1.matchesPlayed += 1;
+                    p2.matchesPlayed += 1;
+                    p1.opponents.push(p2.id);
+                    p2.opponents.push(p1.id);
+
+                    const totalGames = m.p1Wins + m.p2Wins + (m.draws || 0);
+                    p1.gamesPlayed += totalGames;
+                    p2.gamesPlayed += totalGames;
+
+                    p1.gamePoints += (m.p1Wins * 3) + ((m.draws || 0) * 1);
+                    p2.gamePoints += (m.p2Wins * 3) + ((m.draws || 0) * 1);
+
+                    if (m.p1Wins > m.p2Wins) {
+                        p1.wins += 1;
+                        p1.matchPoints += 3;
+                        p2.losses += 1;
+                    } else if (m.p2Wins > m.p1Wins) {
+                        p2.wins += 1;
+                        p2.matchPoints += 3;
+                        p1.losses += 1;
+                    } else {
+                        p1.draws += 1;
+                        p2.draws += 1;
+                        p1.matchPoints += 1;
+                        p2.matchPoints += 1;
+                    }
+                });
+            });
+
+            // Calcular Match Win % (MW%) e Game Win % (GW%) de cada jogador (piso oficial MTG de 33.3%)
+            Object.values(statsMap).forEach(p => {
+                const rawMW = p.matchesPlayed > 0 ? p.matchPoints / (p.matchesPlayed * 3) : 0;
+                p.mwp = Math.max(0.3333, rawMW);
+
+                const rawGW = p.gamesPlayed > 0 ? p.gamePoints / (p.gamesPlayed * 3) : 0;
+                p.gwp = p.gamesPlayed > 0 ? Math.max(0.3333, rawGW) : 0;
+                p.rawGwp = rawGW; // Para exibição real quando 0 jogos
+            });
+
+            // Calcular Opponent Match Win % (OMW%)
+            Object.values(statsMap).forEach(p => {
+                if (p.opponents.length === 0) {
+                    p.omwp = 0.3333;
+                } else {
+                    const sumOppMWP = p.opponents.reduce((acc, oppId) => acc + (statsMap[oppId]?.mwp || 0.3333), 0);
+                    p.omwp = sumOppMWP / p.opponents.length;
+                }
+            });
+
+            // Ordenar por: Pontos de Match > OMW% > GW%
+            return Object.values(statsMap).sort((a, b) => {
+                if (b.matchPoints !== a.matchPoints) return b.matchPoints - a.matchPoints;
+                if (Math.abs(b.omwp - a.omwp) > 0.0001) return b.omwp - a.omwp;
+                return b.gwp - a.gwp;
+            });
+        }
+
+        function renderStandingsTab() {
+            const tbody = document.getElementById('standings-tbody');
+            if (state.players.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-mtg-muted">Nenhum jogador cadastrado ainda.</td></tr>`;
+                return;
+            }
+
+            const standings = calculateStandings();
+
+            tbody.innerHTML = standings.map((p, idx) => {
+                let rankBadge = `<span class="font-bold text-slate-400">${idx + 1}º</span>`;
+                let rowBg = '';
+                if (idx === 0 && p.matchPoints > 0) {
+                    rankBadge = `<span class="w-6 h-6 rounded-full bg-mtg-gold/20 text-mtg-gold border border-mtg-gold/40 inline-flex items-center justify-center text-xs font-extrabold">1</span>`;
+                    rowBg = 'bg-mtg-gold/5';
+                } else if (idx === 1 && p.matchPoints > 0) {
+                    rankBadge = `<span class="w-6 h-6 rounded-full bg-slate-400/20 text-slate-300 inline-flex items-center justify-center text-xs font-bold">2</span>`;
+                } else if (idx === 2 && p.matchPoints > 0) {
+                    rankBadge = `<span class="w-6 h-6 rounded-full bg-amber-700/25 text-amber-500 inline-flex items-center justify-center text-xs font-bold">3</span>`;
+                }
+
+                const omwDisplay = p.matchesPlayed > 0 ? (p.omwp * 100).toFixed(1) + '%' : '-';
+                const gwDisplay = p.gamesPlayed > 0 ? (p.rawGwp * 100).toFixed(1) + '%' : '-';
+
+                return `
+                    <tr class="${rowBg} hover:bg-mtg-cardHover/50 transition">
+                        <td class="py-3 px-3 text-center">${rankBadge}</td>
+                        <td class="py-3 px-2 font-bold text-white truncate max-w-[120px] sm:max-w-[180px]">${escapeHtml(p.name)}</td>
+                        <td class="py-3 px-2 text-center font-extrabold text-mtg-gold text-base">${p.matchPoints}</td>
+                        <td class="py-3 px-2 text-center text-xs font-semibold text-slate-300">${p.wins}-${p.losses}-${p.draws}</td>
+                        <td class="py-3 px-2 text-center text-xs text-mtg-muted">${omwDisplay}</td>
+                        <td class="py-3 px-3 text-center text-xs text-mtg-muted">${gwDisplay}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // ABA 4: CONTADOR DE VIDA AVULSO
+        // =========================================================================
+        function renderStandaloneLife() {
+            const sa = state.standalone;
+            document.getElementById('sa-p1-name').value = sa.p1Name;
+            document.getElementById('sa-p2-name').value = sa.p2Name;
+            document.getElementById('sa-p1-life').textContent = sa.p1Life;
+            document.getElementById('sa-p2-life').textContent = sa.p2Life;
+            document.getElementById('sa-p1-poison').textContent = sa.p1Poison;
+            document.getElementById('sa-p2-poison').textContent = sa.p2Poison;
+
+            const p2Card = document.getElementById('standalone-p2-card');
+            if (sa.p2Rotated) {
+                p2Card.classList.add('rotate-180');
+            } else {
+                p2Card.classList.remove('rotate-180');
+            }
+        }
+
+        function saveStandaloneState() {
+            state.standalone.p1Name = document.getElementById('sa-p1-name').value || 'Você';
+            state.standalone.p2Name = document.getElementById('sa-p2-name').value || 'Oponente';
+            saveState();
+        }
+
+        function changeStandaloneLife(player, delta) {
+            if (player === 1) state.standalone.p1Life += delta;
+            else state.standalone.p2Life += delta;
+            saveState();
+            renderStandaloneLife();
+        }
+
+        function changeStandalonePoison(player, delta) {
+            if (player === 1) state.standalone.p1Poison = Math.max(0, state.standalone.p1Poison + delta);
+            else state.standalone.p2Poison = Math.max(0, state.standalone.p2Poison + delta);
+            saveState();
+            renderStandaloneLife();
+        }
+
+        function toggleRotateP2() {
+            state.standalone.p2Rotated = !state.standalone.p2Rotated;
+            saveState();
+            renderStandaloneLife();
+        }
+
+        function resetStandaloneLife() {
+            state.standalone.p1Life = 20;
+            state.standalone.p2Life = 20;
+            state.standalone.p1Poison = 0;
+            state.standalone.p2Poison = 0;
+            saveState();
+            renderStandaloneLife();
+            showToast('Contador de vida resetado para 20!', 'info');
+        }
+
+        // =========================================================================
+        // EXPORTAR / COMPARTILHAR E REINICIAR TORNEIO
+        // =========================================================================
+        function openShareModal() {
+            const standings = calculateStandings();
+            let text = `🏆 *RESULTADO DRAFT MTG* 🏆\n`;
+            text += `Formato: ${state.format === 'round-robin' ? 'Todos contra Todos' : 'Suíço'}\n\n`;
+            text += `📊 *CLASSIFICAÇÃO:*\n`;
+
+            if (standings.length === 0) {
+                text += `Nenhum jogador cadastrado.\n`;
+            } else {
+                standings.forEach((p, idx) => {
+                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
+                    const omw = p.matchesPlayed > 0 ? `${(p.omwp * 100).toFixed(0)}%` : '-';
+                    text += `${medal} *${p.name}* — ${p.matchPoints} pts (${p.wins}-${p.losses}-${p.draws}) | OMW: ${omw}\n`;
+                });
+            }
+
+            if (state.started && state.rounds.length > 0) {
+                text += `\n⚔️ *ÚLTIMA RODADA (R${state.currentRoundIndex + 1}):*\n`;
+                state.rounds[state.currentRoundIndex].forEach(m => {
+                    if (m.isBye) {
+                        text += `• ${getPlayerName(m.p1Id)}: BYE (2-0)\n`;
+                    } else {
+                        const status = m.completed ? `${m.p1Wins} x ${m.p2Wins}` : 'Em andamento';
+                        text += `• ${getPlayerName(m.p1Id)} [${status}] ${getPlayerName(m.p2Id)}\n`;
+                    }
+                });
+            }
+
+            document.getElementById('share-textarea').value = text;
+            document.getElementById('share-modal').classList.remove('hidden');
+        }
+
+        function closeShareModal() {
+            document.getElementById('share-modal').classList.add('hidden');
+        }
+
+        function copyShareText() {
+            const textarea = document.getElementById('share-textarea');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Texto copiado! Cole no WhatsApp.', 'success');
+                closeShareModal();
+            } catch (err) {
+                showToast('Não foi possível copiar automaticamente.', 'error');
+            }
+        }
+
+        function confirmResetTournament() {
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        function resetMatchesOnly() {
+            state.started = false;
+            state.rounds = [];
+            state.currentRoundIndex = 0;
+            saveState();
+            closeConfirmModal();
+            document.getElementById('nav-matches-badge').classList.add('hidden');
+            renderPlayersList();
+            switchTab('players');
+            showToast('Partidas zeradas! Jogadores mantidos.', 'info');
+        }
+
+        function resetEverything() {
+            state.started = false;
+            state.players = [];
+            state.rounds = [];
+            state.currentRoundIndex = 0;
+            saveState();
+            closeConfirmModal();
+            document.getElementById('nav-matches-badge').classList.add('hidden');
+            renderPlayersList();
+            switchTab('players');
+            showToast('Torneio completamente apagado.', 'info');
+        }
+
+        // Utilitário de segurança contra XSS nos nomes
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // =========================================================================
+        // BOOTSTRAP AO CARREGAR A PÁGINA
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            updateHeaderSubtitle();
+            renderFormatButtons();
+            renderPlayersList();
+            renderStandaloneLife();
+
+            if (state.started) {
+                document.getElementById('nav-matches-badge').classList.remove('hidden');
+                switchTab('matches');
+            } else {
+                switchTab('players');
+            }
+        });
+    </script>
+</body>
+</html>
